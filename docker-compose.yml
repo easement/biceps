@@ -1,0 +1,56 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: biceps-postgres
+    environment:
+      POSTGRES_DB: biceps_dev
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/database/init:/docker-entrypoint-initdb.d
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Optional: pgAdmin for database management
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: biceps-pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@biceps.local
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - "5050:80"
+    depends_on:
+      - postgres
+    restart: unless-stopped
+
+  # Automated backup service
+  backup:
+    image: postgres:15-alpine
+    container_name: biceps-backup
+    environment:
+      PGPASSWORD: password
+    volumes:
+      - ./backend/backups:/backups
+      - ./backend/scripts/backup:/scripts
+    depends_on:
+      - postgres
+    command: >
+      sh -c "
+        apk add --no-cache dcron &&
+        echo '0 2 * * * /scripts/backup.sh' > /etc/crontabs/root &&
+        crond -f
+      "
+    restart: unless-stopped
+
+volumes:
+  postgres_data:

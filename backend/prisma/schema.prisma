@@ -1,0 +1,175 @@
+// BICEPS Framework Database Schema
+// This schema supports the BICEPS webapp for tracking ratings and analytics
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User roles enum
+enum UserRole {
+  INDIVIDUAL
+  MANAGER
+  ADMIN
+}
+
+// BICEPS principles enum (Paloma Medina's authentic model)
+enum BicepsPrinciple {
+  BELONGING
+  IMPROVEMENT
+  CHOICE
+  EQUALITY
+  PREDICTABILITY
+  SIGNIFICANCE
+}
+
+// BICEPS sub-categories enum
+enum BicepsSubCategory {
+  // Belonging
+  COMMUNITY
+  COMMUNITY_WELLBEING
+  CONNECTION
+  
+  // Improvement/Progress
+  PROGRESS_TOWARDS_PURPOSE
+  IMPROVING_LIVES_OF_OTHERS
+  PERSONAL_GROWTH
+  
+  // Choice
+  CHOICE_FLEXIBILITY
+  AUTONOMY
+  DECISION_MAKING
+  
+  // Equality/Fairness
+  ACCESS_TO_RESOURCES
+  ACCESS_TO_INFORMATION
+  EQUAL_RECIPROCITY
+  FAIR_DECISIONS
+  
+  // Predictability
+  RESOURCES_CERTAINTY
+  TIME_CERTAINTY
+  FUTURE_CHALLENGES
+  DIRECTION_CONSISTENCY
+  
+  // Significance
+  STATUS
+  VISIBILITY
+  RECOGNITION
+}
+
+// Rating levels
+enum RatingLevel {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+// User model
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  firstName String
+  lastName  String
+  role      UserRole @default(INDIVIDUAL)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  assessments     Assessment[]
+  teamMemberships TeamMembership[]
+  managedTeams    Team[]         @relation("TeamManager")
+
+  @@map("users")
+}
+
+// Team/Organization model
+model Team {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  managerId   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  manager       User             @relation("TeamManager", fields: [managerId], references: [id])
+  members       TeamMembership[]
+  assessments   Assessment[]
+
+  @@map("teams")
+}
+
+// Team membership model
+model TeamMembership {
+  id     String @id @default(cuid())
+  userId String
+  teamId String
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, teamId])
+  @@map("team_memberships")
+}
+
+// Assessment model (monthly snapshots)
+model Assessment {
+  id        String   @id @default(cuid())
+  userId    String
+  teamId    String?
+  month     Int      // 1-12
+  year      Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team     Team?          @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  ratings  BicepsRating[]
+
+  @@unique([userId, month, year])
+  @@map("assessments")
+}
+
+// BICEPS rating model (individual principle and sub-category ratings)
+model BicepsRating {
+  id           String         @id @default(cuid())
+  assessmentId String
+  principle    BicepsPrinciple
+  subCategory  BicepsSubCategory
+  currentRating RatingLevel
+  importance   RatingLevel
+  alignment    RatingLevel
+  improvementIdeas String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  // Relations
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+
+  @@unique([assessmentId, principle, subCategory])
+  @@map("biceps_ratings")
+}
+
+// Guidance content model
+model Guidance {
+  id          String         @id @default(cuid())
+  principle   BicepsPrinciple
+  subCategory BicepsSubCategory?
+  title       String
+  description String
+  examples    String[]
+  tips        String[]
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@unique([principle, subCategory])
+  @@map("guidance")
+}
